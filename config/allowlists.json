@@ -1,0 +1,32 @@
+{
+  "allowlists": [
+    {
+      "id": "AL-001",
+      "name": "Authorized SCCM Endpoint Script",
+      "enabled": false,
+      "rule_id": "SIG-WIN-001",
+      "field": "user",
+      "value": "svc_sccm",
+      "reason": "SCCM inventory script (svc_sccm, parent CcmExec.exe, host IT-ADMIN-01). Suppression is automatically skipped if the decoded payload contains a download cradle or URL. Enable after verifying the script hash.",
+      "conditions": {
+        "parent_process": "CcmExec.exe",
+        "host": "IT-ADMIN-01"
+      },
+      "unless": [
+        {
+          "field": "decoded_command_line",
+          "regex": "(?i)(downloadstring|downloadfile|invoke-webrequest|iwr\\b|https?://|frombase64|\\biex\\b|invoke-expression)"
+        }
+      ]
+    },
+    {
+      "id": "AL-002",
+      "name": "Internal Nessus Vulnerability Scanner",
+      "enabled": false,
+      "rule_id": "SIG-WEB-002",
+      "field": "src_ip",
+      "value": "10.20.5.50",
+      "reason": "Authorized weekly Nessus scan from SCANNER-NESSUS-01 generates expected 404 bursts."
+    }
+  ]
+}

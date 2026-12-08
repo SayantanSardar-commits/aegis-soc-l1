@@ -1,0 +1,302 @@
+[
+  {
+    "id": "SIG-WIN-001",
+    "title": "Suspicious Encoded PowerShell Execution",
+    "severity": "high",
+    "logsource": "windows_sysmon",
+    "mitre": {
+      "tactic": "Execution",
+      "technique_id": "T1059.001",
+      "technique_name": "Command and Scripting Interpreter: PowerShell"
+    },
+    "description": "Detects PowerShell execution using Base64 encoded commands (any -e/-ec/-enc/-EncodedCommand prefix form) or download cradles often used to bypass execution policies and evade string detection.",
+    "match": {
+      "event_type": "process_create",
+      "all_patterns": [
+        {
+          "field": "process_name",
+          "regex": "(?i)(powershell|pwsh)(\\.exe)?$"
+        }
+      ],
+      "any_patterns": [
+        {
+          "field": "command_line",
+          "regex": "(?i)(\\s-(?:ec|encodedcommand|encodedcomman|encodedcomma|encodedcomm|encodedcom|encodedco|encodedc|encoded|encode|encod|enco|enc|en|e)(?=\\s)|frombase64string|invoke-expression|\\biex\\b|downloadstring|net\\.webclient)"
+        },
+        {
+          "field": "decoded_command_line",
+          "regex": "(?i)(downloadstring|downloadfile|invoke-webrequest|net\\.webclient|\\biex\\b|invoke-expression)"
+        }
+      ]
+    },
+    "falsepositives": [
+      "Authorized endpoint management tools (e.g., SCCM/Intune) running signed inventory scripts via svc_sccm.",
+      "Legitimate administrative automation scripts."
+    ],
+    "triage_steps": [
+      "Decode the Base64 -EncodedCommand payload to inspect the actual script intent.",
+      "Verify the parent process (e.g., winword.exe or cmd.exe vs. legitimate CcmExec.exe).",
+      "Check if the executing user is an authorized service account (e.g., svc_sccm on IT-ADMIN-01).",
+      "Check any extracted URLs/IPs/domains against Threat Intelligence and proxy logs.",
+      "If malicious payload or suspicious parent process confirmed, isolate host and escalate to L2."
+    ]
+  },
+  {
+    "id": "SIG-WIN-002",
+    "title": "Potential LSASS Credential Dumping Activity",
+    "severity": "critical",
+    "logsource": "windows_sysmon",
+    "mitre": {
+      "tactic": "Credential Access",
+      "technique_id": "T1003.001",
+      "technique_name": "OS Credential Dumping: LSASS Memory"
+    },
+    "description": "Detects process access to lsass.exe or invocation of common memory dumping utilities (procdump, comsvcs.dll MiniDump) to extract plaintext credentials or NTLM hashes.",
+    "match": {
+      "any_patterns": [
+        {
+          "field": "target_image",
+          "regex": "(?i)\\\\lsass\\.exe$"
+        },
+        {
+          "field": "command_line",
+          "regex": "(?i)(procdump.*lsass|comsvcs\\.dll.*minidump|sekurlsa::logonpasswords)"
+        }
+      ]
+    },
+    "falsepositives": [
+      "Endpoint Detection & Response (EDR) agents or antivirus engines scanning LSASS memory.",
+      "Signed Microsoft debugging tools used during an approved crash investigation."
+    ],
+    "triage_steps": [
+      "Identify the source image/process requesting access to lsass.exe and verify its digital signature and hash.",
+      "Confirm whether the source process belongs to a known EDR/AV service.",
+      "Check for recent suspicious logins, encoded PowerShell, or lateral movement on the same host.",
+      "If unauthorized access to LSASS is confirmed, treat as Critical True Positive, isolate host immediately, and escalate to L2/IR."
+    ]
+  },
+  {
+    "id": "SIG-WIN-003",
+    "title": "Persistence via Scheduled Task or Registry Run Key",
+    "severity": "medium",
+    "logsource": "windows_sysmon",
+    "mitre": {
+      "tactic": "Persistence",
+      "technique_id": "T1053.005",
+      "technique_name": "Scheduled Task/Job: Scheduled Task"
+    },
+    "description": "Detects creation of scheduled tasks or modification of Windows Run registry keys pointing to user-writable directories (AppData, Temp, Public).",
+    "match": {
+      "any_patterns": [
+        {
+          "field": "command_line",
+          "regex": "(?i)schtasks(\\.exe)?\\s+/create.*(\\\\appdata\\\\|\\\\temp\\\\|\\\\public\\\\|powershell|cmd)"
+        },
+        {
+          "field": "command_line",
+          "regex": "(?i)reg(\\.exe)?\\s+add.*\\\\currentversion\\\\run"
+        }
+      ]
+    },
+    "falsepositives": [
+      "Software updaters (Chrome, Zoom, Adobe) registering legitimate update tasks.",
+      "IT deployment scripts configuring maintenance tasks."
+    ],
+    "triage_steps": [
+      "Inspect the binary path or script executed by the scheduled task or Run key.",
+      "Check the hash of any referenced executable in Threat Intelligence.",
+      "Verify whether the binary resides in a non-standard user-writable folder (Temp, AppData, Public).",
+      "Correlate with user activity and recent email/web downloads."
+    ]
+  },
+  {
+    "id": "SIG-LIN-001",
+    "title": "SSH Brute Force Followed by Successful Authentication",
+    "severity": "critical",
+    "logsource": "linux_auth",
+    "mitre": {
+      "tactic": "Credential Access",
+      "technique_id": "T1110.001",
+      "technique_name": "Brute Force: Password Guessing"
+    },
+    "description": "Correlation rule: detects 5 or more failed SSH login attempts from a single source IP within 180 seconds followed by a successful SSH login from the same IP.",
+    "correlation": {
+      "type": "sequence",
+      "group_by": "src_ip",
+      "window_seconds": 180,
+      "trigger_match": {
+        "field": "event_type",
+        "equals": "ssh_login_success"
+      },
+      "prior_match": {
+        "field": "event_type",
+        "equals": "ssh_login_failed"
+      },
+      "min_prior_count": 5
+    },
+    "falsepositives": [
+      "Misconfigured automation/CI runner retrying stale SSH keys before falling back to a valid key."
+    ],
+    "triage_steps": [
+      "Check source IP reputation, ASN, and geolocation (e.g., Tor exit node or unexpected country).",
+      "Verify which user account succeeded (root, admin, or service account) and whether MFA/pubkey was used.",
+      "Inspect post-login commands executed on the target Linux host (BASTION-01).",
+      "If external unauthorized IP succeeded, lock the compromised account, block IP at perimeter, and escalate to L2."
+    ]
+  },
+  {
+    "id": "SIG-LIN-002",
+    "title": "Linux Interactive Reverse Shell Execution",
+    "severity": "critical",
+    "logsource": "linux_auth",
+    "mitre": {
+      "tactic": "Execution",
+      "technique_id": "T1059.004",
+      "technique_name": "Command and Scripting Interpreter: Unix Shell"
+    },
+    "description": "Detects common Linux reverse shell patterns such as /dev/tcp redirection, netcat -e, mkfifo pipes, or Python socket shells.",
+    "match": {
+      "any_patterns": [
+        {
+          "field": "command_line",
+          "regex": "(?i)(/dev/tcp/|nc\\s+.*-e\\s+/bin/(ba)?sh|mkfifo\\s+/tmp/|python[23]?\\s+-c\\s+.*import\\s+socket)"
+        }
+      ]
+    },
+    "falsepositives": [
+      "Authorized penetration testing or red-team exercises during a scheduled change window."
+    ],
+    "triage_steps": [
+      "Extract the destination IP and port from the reverse shell command.",
+      "Check destination IP against Threat Intelligence and outbound firewall logs.",
+      "Check the user context and parent process (e.g., www-data or compromised SSH user).",
+      "Escalate immediately to L2/IR and terminate the active shell/session."
+    ]
+  },
+  {
+    "id": "SIG-LIN-003",
+    "title": "Unauthorized Sudo Privilege Escalation Attempt",
+    "severity": "medium",
+    "logsource": "linux_auth",
+    "mitre": {
+      "tactic": "Privilege Escalation",
+      "technique_id": "T1548.003",
+      "technique_name": "Abuse Elevation Control Mechanism: Sudo and Sudo Caching"
+    },
+    "description": "Detects repeated failed sudo authentication or attempts by an unprivileged user not in the sudoers file.",
+    "match": {
+      "any_patterns": [
+        {
+          "field": "raw_log",
+          "regex": "(?i)(user NOT in sudoers|incorrect password attempts)"
+        }
+      ]
+    },
+    "falsepositives": [
+      "Developer accidentally running sudo on a host where they only have standard access."
+    ],
+    "triage_steps": [
+      "Confirm whether the user account is expected to have sudo privileges on the host.",
+      "Correlate with recent SSH logins or web-app compromise on the same host.",
+      "Contact the user if internal/expected, or escalate if linked to suspicious login activity."
+    ]
+  },
+  {
+    "id": "SIG-WEB-001",
+    "title": "Web Application SQL Injection or Path Traversal Attempt",
+    "severity": "high",
+    "logsource": "nginx_access",
+    "mitre": {
+      "tactic": "Initial Access",
+      "technique_id": "T1190",
+      "technique_name": "Exploit Public-Facing Application"
+    },
+    "description": "Detects HTTP requests (after URL-decoding) containing SQL injection payloads (UNION SELECT incl. comment obfuscation, OR 1=1 variants, DROP TABLE) or directory traversal sequences.",
+    "match": {
+      "any_patterns": [
+        {
+          "field": "uri_decoded",
+          "regex": "(?i)(union[\\s/*+]*(all[\\s/*+]*)?select|'\\s*or\\s*'?\\d+'?\\s*=\\s*'?\\d+|;\\s*drop\\s+table|(\\.\\./|\\.\\.\\\\){2,}|/etc/passwd|cmd=(whoami|id|cat|wget|curl))"
+        }
+      ]
+    },
+    "falsepositives": [
+      "Authorized penetration tests or WAF health checks."
+    ],
+    "triage_steps": [
+      "Check the HTTP status code (200 vs 403/400/500) and response size to assess whether the exploit succeeded.",
+      "Inspect the User-Agent and source IP reputation.",
+      "Check if follow-up requests show web shell activity or outbound connections from WEB-PROD-01.",
+      "If HTTP 200 with anomalous response size, escalate to L2/AppSec immediately."
+    ]
+  },
+  {
+    "id": "SIG-WEB-002",
+    "title": "High-Rate Web Directory / Vulnerability Scan Burst",
+    "severity": "low",
+    "logsource": "nginx_access",
+    "mitre": {
+      "tactic": "Reconnaissance",
+      "technique_id": "T1595.003",
+      "technique_name": "Active Scanning: Wordlist Scanning"
+    },
+    "description": "Threshold rule: detects 8 or more HTTP 404/403 responses from the same source IP within 120 seconds, indicative of automated directory brute-forcing or vulnerability scanning.",
+    "correlation": {
+      "type": "threshold",
+      "group_by": "src_ip",
+      "window_seconds": 120,
+      "match": {
+        "field": "status_code",
+        "in": [
+          403,
+          404
+        ]
+      },
+      "min_count": 8
+    },
+    "falsepositives": [
+      "Authorized internal Nessus/Qualys vulnerability scans (e.g., SCANNER-NESSUS-01 / 10.20.5.50).",
+      "Broken front-end assets causing repeated 404s for a single user."
+    ],
+    "triage_steps": [
+      "Check if source IP is an internal authorized scanner (10.20.5.50 / SCANNER-NESSUS-01).",
+      "Inspect User-Agent (e.g., Gobuster, Nikto, Nessus, nuclei).",
+      "If authorized internal scanner, mark as False Positive and enable allowlist rule AL-002.",
+      "If external hostile scanner, monitor for follow-up exploitation (SIG-WEB-001) and block if abusive."
+    ]
+  },
+  {
+    "id": "SIG-EML-001",
+    "title": "Suspected Phishing Email (Auth Failure / Lookalike / Risky Attachment)",
+    "severity": "high",
+    "logsource": "email_gateway",
+    "mitre": {
+      "tactic": "Initial Access",
+      "technique_id": "T1566.001",
+      "technique_name": "Phishing: Spearphishing Attachment"
+    },
+    "description": "Detects inbound emails failing SPF/DMARC authentication, using lookalike sender domains, or carrying high-risk executable/macro attachments.",
+    "match": {
+      "any_patterns": [
+        {
+          "field": "auth_summary",
+          "regex": "(?i)(spf=fail|dmarc=fail)"
+        },
+        {
+          "field": "attachment_name",
+          "regex": "(?i)\\.(xlsm|docm|iso|lnk|vbs|js|exe|hta)$"
+        }
+      ]
+    },
+    "falsepositives": [
+      "Third-party marketing or SaaS vendors with misconfigured SPF/DMARC records."
+    ],
+    "triage_steps": [
+      "Inspect Return-Path, From header, and SPF/DKIM/DMARC alignment.",
+      "Check sender domain for typosquatting against protected brands (e.g., micr0soft vs microsoft).",
+      "Check attachment SHA-256 hash and embedded URLs in Threat Intelligence.",
+      "Verify whether the recipient clicked the link or opened the attachment (correlate with endpoint logs).",
+      "If confirmed phishing, quarantine email across all mailboxes and reset targeted user credentials if clicked."
+    ]
+  }
+]

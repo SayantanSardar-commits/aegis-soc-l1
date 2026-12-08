@@ -1,0 +1,147 @@
+{
+  "malicious_ips": {
+    "185.220.101.42": {
+      "reputation": "malicious",
+      "confidence": 96,
+      "asn": "AS205100",
+      "country": "DE",
+      "category": "Tor Exit Node / SSH Brute Force",
+      "source": "AbuseIPDB-Sim / EmergingThreats"
+    },
+    "45.155.205.91": {
+      "reputation": "malicious",
+      "confidence": 92,
+      "asn": "AS49870",
+      "country": "RU",
+      "category": "C2 / Payload Staging Server",
+      "source": "URLhaus / ThreatFox-Sim"
+    },
+    "103.145.13.77": {
+      "reputation": "suspicious",
+      "confidence": 74,
+      "asn": "AS138915",
+      "country": "SG",
+      "category": "Automated Web Vulnerability Scanner",
+      "source": "GreyNoise-Sim"
+    },
+    "198.51.100.66": {
+      "reputation": "malicious",
+      "confidence": 89,
+      "asn": "AS64500",
+      "country": "NL",
+      "category": "Phishing Infrastructure",
+      "source": "PhishTank-Sim"
+    }
+  },
+  "malicious_domains": {
+    "cdn-update-telemetry.xyz": {
+      "reputation": "malicious",
+      "confidence": 95,
+      "category": "Cobalt Strike / Payload Dropper",
+      "first_seen": "2026-11-18"
+    },
+    "micr0soft-login-verify.com": {
+      "reputation": "malicious",
+      "confidence": 98,
+      "category": "Credential Harvesting Lookalike",
+      "first_seen": "2026-12-01"
+    },
+    "invoice-portal-secure.top": {
+      "reputation": "suspicious",
+      "confidence": 78,
+      "category": "Newly Registered Phishing Domain",
+      "first_seen": "2026-12-05"
+    }
+  },
+  "malicious_hashes": {
+    "44d88612fea8a8f36de82e1278abb02f": {
+      "reputation": "malicious",
+      "malware_family": "EICAR / Test Dropper",
+      "vt_detections": "61/72"
+    },
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855": {
+      "reputation": "benign",
+      "malware_family": "Empty File (SHA256)",
+      "vt_detections": "0/72"
+    },
+    "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08": {
+      "reputation": "malicious",
+      "malware_family": "AsyncRAT Loader",
+      "vt_detections": "54/72"
+    },
+    "a94a8fe5ccb19ba61c4c0873d391e987982fbbd3": {
+      "reputation": "suspicious",
+      "malware_family": "Unrecognized Macro Doc",
+      "vt_detections": "12/72"
+    }
+  },
+  "protected_brands": [
+    "microsoft",
+    "google",
+    "okta",
+    "paypal",
+    "acmecorp"
+  ],
+  "internal_assets": {
+    "10.10.1.15": {
+      "hostname": "WS-FINANCE-04",
+      "owner": "j.miller",
+      "criticality": "high",
+      "role": "Finance Workstation"
+    },
+    "10.10.1.22": {
+      "hostname": "WS-HR-02",
+      "owner": "s.patel",
+      "criticality": "medium",
+      "role": "HR Workstation"
+    },
+    "10.10.2.10": {
+      "hostname": "DC-01",
+      "owner": "infra-team",
+      "criticality": "critical",
+      "role": "Domain Controller"
+    },
+    "10.10.3.5": {
+      "hostname": "WEB-PROD-01",
+      "owner": "devops",
+      "criticality": "critical",
+      "role": "Public Nginx Web Server"
+    },
+    "10.10.3.8": {
+      "hostname": "BASTION-01",
+      "owner": "secops",
+      "criticality": "critical",
+      "role": "Linux SSH Bastion"
+    },
+    "10.20.5.50": {
+      "hostname": "SCANNER-NESSUS-01",
+      "owner": "secops",
+      "criticality": "medium",
+      "role": "Authorized Internal Vulnerability Scanner"
+    },
+    "10.10.1.99": {
+      "hostname": "IT-ADMIN-01",
+      "owner": "svc_sccm",
+      "criticality": "high",
+      "role": "Authorized Endpoint Management Server"
+    }
+  },
+  "authorized_activity": [
+    {
+      "id": "AUTH-SCCM",
+      "match": {
+        "user": "svc_sccm",
+        "parent_process": "CcmExec.exe",
+        "host": "IT-ADMIN-01"
+      },
+      "hint": "Executed by authorized SCCM service account (svc_sccm) from CcmExec.exe on IT-ADMIN-01."
+    },
+    {
+      "id": "AUTH-NESSUS",
+      "match": {
+        "src_ip": "10.20.5.50"
+      },
+      "hint": "Source IP 10.20.5.50 belongs to SCANNER-NESSUS-01 (authorized vulnerability scanner)."
+    }
+  ]
+}
